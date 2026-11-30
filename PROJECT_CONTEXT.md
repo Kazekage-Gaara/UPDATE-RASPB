@@ -558,3 +558,10 @@ Prioriza siempre:
   respuesta, intenta un comando SSH corto antes de descartarlo. Se observo que
   algunos gateways de la red `215.5.3.5/24` aceptaban SSH pese a no responder
   ping, generando falsos negativos en la lista detectada.
+- 2026-11-30: Se reforzo la comprobacion de conectividad para escaneos,
+  actualizaciones, configuracion Relay/LPWAN, instalacion de Mono y espera
+  posterior a reinicio. Antes de clasificar un gateway como offline se hacen
+  hasta tres intentos acotados de ping y SSH, para tolerar microcortes y
+  respuestas tardias. Tambien se actualizo `redis` a 6.1.0: la reconstruccion
+  del worker revelo que la version anterior ya no era compatible con Kombu;
+  worker saludable y reintentos validados de forma aislada.

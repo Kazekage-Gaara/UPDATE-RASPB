@@ -38,11 +38,16 @@ def ping_host(ip: str) -> bool:
     return raw_ping_host(ip)
 
 
-def is_scan_reachable(ip: str) -> bool:
-    """Evita falsos offline cuando la red bloquea ICMP pero permite SSH."""
-    if ping_host(ip):
-        return True
-    return run_ssh_command(ip, "true", timeout=5).get("success", False)
+def is_gateway_reachable(ip: str, attempts: int = 3, retry_delay: float = 1.0) -> bool:
+    """Confirma conectividad por ping o SSH antes de declarar un gateway offline."""
+    for attempt in range(attempts):
+        if ping_host(ip):
+            return True
+        if run_ssh_command(ip, "true", timeout=5).get("success", False):
+            return True
+        if attempt < attempts - 1:
+            time.sleep(retry_delay)
+    return False
 
 
 def with_gateway_access(func):
@@ -170,7 +175,8 @@ def wait_for_ping(ip: str, timeout: int = 180, interval: int = 5) -> bool:
     saw_down = False
     time.sleep(5)
     while time.time() - start < timeout:
-        is_up = ping_host(ip)
+        # Un gateway puede bloquear ICMP y aun asi volver disponible por SSH.
+        is_up = is_gateway_reachable(ip, attempts=1, retry_delay=0)
         if not is_up:
             saw_down = True
         elif saw_down:
@@ -452,7 +458,7 @@ def scan_and_check_version(self, ip: str, persist_failures: bool = True):
         }
 
     previous_status = get_gateway_previous_status(ip)
-    if not is_scan_reachable(ip):
+    if not is_gateway_reachable(ip):
         unreachable_message = (
             "No responde al acceso SSH temporal de la RB"
             if get_active_gateway_access()
@@ -1006,7 +1012,7 @@ def update_lpwan_firmware(self, ip: str, selected_ports: list[str] | None = None
         }
 
     update_progress(1, "Verificando conectividad...", 5)
-    if not ping_host(ip):
+    if not is_gateway_reachable(ip):
         return finish("FAILED", "Gateway offline")
 
     if not os.path.isfile(firmware_path):
@@ -1214,7 +1220,7 @@ def configure_gateway(self, ip: str):
     
     # 1. Verificar conectividad
     update_progress(1, "Verificando conectividad...", 10)
-    if not ping_host(ip):
+    if not is_gateway_reachable(ip):
         save_operation_history(ip, "⚙️ CONFIGURAR", "Gateway offline", "FAILED", 0)
         return {"ip": ip, "status": "FAILED", "msg": "Gateway offline", "changes": []}
     
@@ -1362,7 +1368,7 @@ def update_gateway(self, ip: str, force: bool = False):
     # 1. Verificar conectividad
     update_progress(1, "Verificando conectividad...", 5)
     previous_status = get_gateway_previous_status(ip)
-    if not ping_host(ip):
+    if not is_gateway_reachable(ip):
         unreachable_message = (
             "No responde al acceso SSH temporal de la RB"
             if get_active_gateway_access()
@@ -1794,7 +1800,7 @@ def install_mono(self, ip: str):
 
     # 1. Conectividad
     update_progress(1, "Verificando conectividad...", 5)
-    if not ping_host(ip):
+    if not is_gateway_reachable(ip):
         return finish("FAILED", "Gateway offline")
 
     # 2. SO
